@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sora2 无水印视频生成</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes pulse-subtle {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+        .pulse-subtle {
+            animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes progress-stripe {
+            0% { background-position: 0 0; }
+            100% { background-position: 40px 0; }
+        }
+        .progress-bar {
+            height: 8px;
+            background-color: #e5e7eb;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 20px 0;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #1d4ed8, #3b82f6);
+            background-size: 40px 100%;
+            animation: progress-stripe 2s linear infinite;
+            border-radius: 10px;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+        }
+        .progress-text {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: #374151;
+            font-weight: 500;
+        }
+        .progress-percent {
+            color: #3b82f6;
+            font-weight: 600;
+        }
+        .progress-logs {
+            margin-top: 20px;
+            padding: 12px;
+            background-color: #f9fafb;
+            border-radius: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+            border-left: 3px solid #3b82f6;
+        }
+        .progress-log-item {
+            font-size: 13px;
+            color: #4b5563;
+            margin: 6px 0;
+            font-family: 'Courier New', monospace;
+            line-height: 1.5;
+        }
+        .progress-log-item.status {
+            color: #3b82f6;
+            font-weight: 500;
+        }
+        .progress-log-item.success {
+            color: #16a34a;
+        }
+        .progress-log-item.error {
+            color: #dc2626;
+        }
+        .markdown-content a {
+            color: #3b82f6;
+            text-decoration: underline;
+        }
+        .markdown-content a:hover {
+            color: #2563eb;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-4xl">
+        <!-- 头部 -->
+        <header class="text-center mb-12">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">
+                🎬 Sora2 无水印视频生成
+            </h1>
+            <p class="text-gray-600">基于 OpenAI Sora 2 官方 API · 音视频同步 · 物理真实</p>
+        </header>
+
+        <!-- 主卡片 -->
+        <div class="bg-white rounded-2xl shadow-xl p-8 mb-6">
+            <!-- API Key 输入 -->
+            <div class="mb-6">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    易API Key <span class="text-red-500">*</span>
+                </label>
+                <input
+                    type="password"
+                    id="apiKey"
+                    placeholder="请输入您的易API密钥"
+                    class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                >
+                <p class="text-xs text-gray-500 mt-1">
+                    密钥仅保存在您的浏览器本地，不会上传到服务器
+                </p>
+            </div>
+
+            <!-- 模型选择 -->
+            <div class="mb-6">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    选择模型 <span class="text-red-500">*</span>
+                </label>
+                <select
+                    id="modelSelect"
+                    class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                >
+                    <option value="sora_video2">Sora Video 2 - 竖屏 (704×1280, ~10秒, $0.15)</option>
+                    <option value="sora_video2-landscape">Sora Video 2 - 横屏 (1280×704, ~10秒, $0.15)</option>
+                    <option value="sora_video2-15s">Sora Video 2 - 竖屏15秒 (704×1280, ~15秒, $0.25)</option>
+                    <option value="sora_video2-landscape-15s">Sora Video 2 - 横屏15秒 (1280×704, ~15秒, $0.25)</option>
+                    <option value="sora-2-pro-all">Sora 2 Pro (1024×1792, ~15秒, $0.40)</option>
+                </select>
+            </div>
+
+            <!-- 提示词输入 -->
+            <div class="mb-6">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    视频描述 <span class="text-red-500">*</span>
+                </label>
+                <textarea
+                    id="prompt"
+                    rows="4"
+                    placeholder="例如：一只可爱的金毛犬在海边奔跑，夕阳西下，海浪轻拍沙滩..."
+                    class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition resize-none"
+                ></textarea>
+            </div>
+
+            <!-- 图片URL输入（可选） -->
+            <div class="mb-6">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    参考图片 URL（可选）
+                </label>
+                <input
+                    type="url"
+                    id="imageUrl"
+                    placeholder="https://example.com/image.jpg（图生视频模式）"
+                    class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                >
+                <p class="text-xs text-gray-500 mt-1">
+                    可选：提供参考图片URL进行图生视频
+                </p>
+            </div>
+
+            <!-- 生成按钮 -->
+            <button
+                id="generateBtn"
+                onclick="generateVideo()"
+                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 rounded-lg transition transform hover:scale-[1.02] active:scale-[0.98] shadow-lg"
+            >
+                🎬 开始生成视频
+            </button>
+        </div>
+
+        <!-- 进度显示区域 -->
+        <div id="progressArea" class="hidden bg-white rounded-2xl shadow-xl p-8 mb-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-6">🎬 生成进度</h3>
+
+            <!-- 进度条 -->
+            <div class="progress-text">
+                <span>任务进度</span>
+                <span class="progress-percent"><span id="progressPercent">0</span>%</span>
+            </div>
+            <div class="progress-bar">
+                <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+            </div>
+
+            <!-- 日志显示 -->
+            <div class="progress-logs" id="progressLogs"></div>
+
+            <!-- 详细内容（保留原来的Markdown内容，可选显示）-->
+            <div id="progressContent" class="space-y-2 text-gray-700 markdown-content hidden"></div>
+        </div>
+
+        <!-- 视频展示区域 -->
+        <div id="videoArea" class="hidden bg-white rounded-2xl shadow-xl p-8">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">生成结果</h3>
+            <div id="videoContent"></div>
+        </div>
+
+        <!-- 底部信息 -->
+        <footer class="text-center text-gray-500 text-sm mt-8">
+            <p>⚡️ 需要到 <a href="https://apiyi.com" target="_blank" class="text-blue-600 hover:underline">API易</a> 充值获取api key，微信支付宝都行，有发票</p>
+            <p class="mt-2">💡 提示：视频生成通常需要 2-4 分钟，请耐心等待</p>
+        </footer>
+    </div>
+
+    <script>
+        // 从本地存储加载 API Key
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedApiKey = localStorage.getItem('sora2_api_key');
+            if (savedApiKey) {
+                document.getElementById('apiKey').value = savedApiKey;
+            }
+        });
+
+        // 保存 API Key 到本地存储
+        document.getElementById('apiKey').addEventListener('change', (e) => {
+            const apiKey = e.target.value.trim();
+            if (apiKey) {
+                localStorage.setItem('sora2_api_key', apiKey);
+            }
+        });
+
+        function updateProgressBar(percent) {
+            document.getElementById('progressPercent').textContent = percent;
+            document.getElementById('progressFill').style.width = percent + '%';
+        }
+
+        function addProgressLog(message, type = 'status') {
+            const logsContainer = document.getElementById('progressLogs');
+            const logItem = document.createElement('div');
+            logItem.className = `progress-log-item ${type}`;
+            const timestamp = new Date().toLocaleTimeString('zh-CN');
+            logItem.textContent = `[${timestamp}] ${message}`;
+            logsContainer.appendChild(logItem);
+            logsContainer.scrollTop = logsContainer.scrollHeight;
+        }
+
+        async function generateVideo() {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const model = document.getElementById('modelSelect').value;
+            const prompt = document.getElementById('prompt').value.trim();
+            const imageUrl = document.getElementById('imageUrl').value.trim();
+
+            // 验证输入
+            if (!apiKey) {
+                alert('请输入易API密钥');
+                return;
+            }
+            if (!prompt) {
+                alert('请输入视频描述');
+                return;
+            }
+
+            // 保存 API Key
+            localStorage.setItem('sora2_api_key', apiKey);
+
+            // 显示进度区域
+            const progressArea = document.getElementById('progressArea');
+            const progressLogs = document.getElementById('progressLogs');
+            const videoArea = document.getElementById('videoArea');
+            const generateBtn = document.getElementById('generateBtn');
+
+            progressArea.classList.remove('hidden');
+            videoArea.classList.add('hidden');
+            progressLogs.innerHTML = '';
+            updateProgressBar(5);
+            addProgressLog('🚀 正在连接服务器...');
+            generateBtn.disabled = true;
+            generateBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            try {
+                // 构建请求数据
+                const requestData = {
+                    api_key: apiKey,
+                    model: model,
+                    prompt: prompt
+                };
+
+                if (imageUrl) {
+                    requestData.image_url = imageUrl;
+                }
+
+                addProgressLog('📤 发送请求...');
+                updateProgressBar(10);
+
+                // 发起 SSE 请求
+                const response = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(requestData)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                addProgressLog('✅ 服务器连接成功');
+                updateProgressBar(15);
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let allContent = '';
+                let lastProgress = 15;
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop() || '';
+
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            const data = line.slice(6);
+
+                            if (data.trim() === '[DONE]') {
+                                continue;
+                            }
+
+                            try {
+                                const parsed = JSON.parse(data);
+
+                                // 处理错误
+                                if (parsed.error) {
+                                    addProgressLog(`❌ ${parsed.error}`, 'error');
+                                    updateProgressBar(0);
+                                    return;
+                                }
+
+                                // 处理完成标志
+                                if (parsed.done) {
+                                    updateProgressBar(100);
+                                    addProgressLog('✅ 视频生成完成！', 'success');
+
+                                    // 提取视频链接
+                                    const videoLinkMatch = allContent.match(/\[点击这里\]\((https?:\/\/[^\)]+)\)/);
+                                    if (videoLinkMatch) {
+                                        const videoUrl = videoLinkMatch[1];
+                                        addProgressLog('🎬 正在加载视频...');
+                                        showVideo(videoUrl);
+                                    }
+                                    return;
+                                }
+
+                                // 处理内容更新
+                                if (parsed.choices && parsed.choices[0]?.delta?.content) {
+                                    const content = parsed.choices[0].delta.content;
+                                    allContent += content;
+
+                                    // 从内容中提取进度信息
+                                    const progressMatch = allContent.match(/进度[:\：]\s*(\d+)%/);
+                                    if (progressMatch) {
+                                        const currentProgress = Math.min(parseInt(progressMatch[1]), 95);
+                                        if (currentProgress > lastProgress) {
+                                            lastProgress = currentProgress;
+                                            updateProgressBar(currentProgress);
+                                        }
+                                    }
+
+                                    // 提取并显示关键日志信息
+                                    const statusMatch = content.match(/^(.+?)(?:\n|$)/);
+                                    if (statusMatch && statusMatch[1].trim()) {
+                                        const status = statusMatch[1].trim();
+                                        if (status && !status.includes('data:')) {
+                                            addProgressLog(status);
+                                        }
+                                    }
+                                }
+                            } catch (e) {
+                                console.error('解析错误:', e);
+                            }
+                        }
+                    }
+                }
+
+            } catch (error) {
+                console.error('生成视频时出错:', error);
+                addProgressLog(`❌ 生成失败: ${error.message}`, 'error');
+                updateProgressBar(0);
+            } finally {
+                generateBtn.disabled = false;
+                generateBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function showVideo(videoUrl) {
+            const videoArea = document.getElementById('videoArea');
+            const videoContent = document.getElementById('videoContent');
+
+            videoContent.innerHTML = `
+                <div class="space-y-4">
+                    <video controls class="w-full rounded-lg shadow-lg" autoplay>
+                        <source src="${videoUrl}" type="video/mp4">
+                        您的浏览器不支持视频播放
+                    </video>
+                    <div class="flex gap-3">
+                        <a
+                            href="${videoUrl}"
+                            download
+                            class="flex-1 bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-lg text-center transition"
+                        >
+                            💾 下载视频
+                        </a>
+                        <a
+                            href="${videoUrl}"
+                            target="_blank"
+                            class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg text-center transition"
+                        >
+                            🔗 在新窗口打开
+                        </a>
+                    </div>
+                    <p class="text-sm text-gray-500 text-center">
+                        ⚠️ 视频有效期为 1 天，请及时下载保存
+                    </p>
+                </div>
+            `;
+
+            videoArea.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
